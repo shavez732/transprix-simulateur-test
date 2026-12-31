@@ -1,0 +1,312 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TransPrix — Simulateur test</title>
+<!-- Les modules et bases restent ceux du dépôt TransPrix, sans modifier le site de production. -->
+<base href="https://cdn.jsdelivr.net/gh/shavez732/transprix-douala@main/simulateur-test/">
+<link rel="preconnect" href="https://cdn.jsdelivr.net">
+<link rel="preconnect" href="https://overpass-api.de">
+<script src="https://unpkg.com/osmtogeojson@3.0.0/osmtogeojson.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@turf/turf@7/turf.min.js"></script>
+<style>
+:root{font-family:Roboto,Arial,sans-serif;color:#202124;background:#f1f3f4;font-synthesis:none}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh}
+.top{height:64px;background:#fff;display:flex;align-items:center;padding:0 max(18px,calc((100vw - 1100px)/2));gap:14px;border-bottom:1px solid #dadce0}
+.brand{font-size:20px;font-weight:700;color:#1a73e8;letter-spacing:-.3px}
+.brand span{color:#5f6368;font-weight:500}
+main{max-width:1100px;margin:28px auto;padding:0 18px}
+.layout{display:grid;grid-template-columns:minmax(320px,430px) minmax(0,1fr);gap:22px;align-items:start}
+.panel{background:#fff;border:1px solid #dadce0;border-radius:14px;box-shadow:0 2px 8px #20212412}
+.form-panel{padding:22px}
+h1{font-size:22px;margin:0 0 6px;color:#202124;font-weight:600}
+.subtitle{font-size:13px;color:#5f6368;margin:0 0 20px;line-height:1.5}
+.city-row{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:18px}
+.city-row label{font-size:13px;color:#5f6368}
+select{border:1px solid #dadce0;border-radius:8px;padding:9px 12px;background:#fff;color:#202124;font-size:14px}
+.route-fields{display:grid;grid-template-columns:25px minmax(0,1fr);gap:0 12px;align-items:stretch}
+.route-icons{display:flex;flex-direction:column;align-items:center;padding-top:17px}
+.dot{width:10px;height:10px;border:2px solid #1a73e8;border-radius:50%;background:#fff}
+.dot.end{border-color:#d93025;border-radius:2px}
+.connector{height:48px;border-left:2px dotted #9aa0a6;margin:5px 0}
+.field-wrap{position:relative;min-width:0}
+.field-wrap input{width:100%;height:48px;border:1px solid #dadce0;border-radius:8px;padding:0 42px 0 13px;font-size:15px;color:#202124;outline:none;background:#fff}
+.field-wrap input:focus{border:2px solid #1a73e8;padding-left:12px}
+.field-wrap input::placeholder{color:#80868b}
+.clear{position:absolute;right:8px;top:8px;width:30px;height:30px;border:0;border-radius:50%;background:transparent;color:#5f6368;font-size:20px;cursor:pointer;display:none}
+.field-wrap input:not(:placeholder-shown)~.clear{display:block}
+.suggestions{display:none;position:absolute;z-index:20;top:51px;left:0;right:0;background:#fff;border:1px solid #dadce0;border-radius:0 0 10px 10px;box-shadow:0 6px 18px #20212424;max-height:270px;overflow:auto}
+.suggestions.open{display:block}
+.suggestion{width:100%;display:flex;align-items:flex-start;gap:11px;text-align:left;border:0;border-bottom:1px solid #f1f3f4;background:#fff;padding:12px;cursor:pointer;color:#202124}
+.suggestion:hover,.suggestion:focus{background:#f1f3f4;outline:none}
+.suggestion .pin{font-size:17px;line-height:20px}
+.suggestion strong{display:block;font-size:14px;font-weight:500}
+.suggestion small{display:block;color:#5f6368;font-size:11px;margin-top:3px}
+.swap-row{display:flex;justify-content:flex-end;margin:8px 0 12px}
+.swap{border:1px solid #dadce0;border-radius:20px;background:#fff;color:#1a73e8;padding:7px 12px;font-size:12px;cursor:pointer}
+.primary{width:100%;height:46px;border:0;border-radius:24px;background:#1a73e8;color:#fff;font-size:14px;font-weight:600;cursor:pointer}
+.primary:hover{background:#1765cc}
+.primary:disabled{opacity:.55;cursor:wait}
+.status{font-size:12px;line-height:1.5;color:#5f6368;margin-top:14px;min-height:18px}
+.results{padding:22px;min-height:240px}
+.results h2{font-size:17px;margin:0 0 14px;font-weight:600}
+.empty{color:#80868b;font-size:13px;line-height:1.6;padding:35px 10px;text-align:center}
+.price-card{border:1px solid #dadce0;border-radius:10px;padding:14px;margin:12px 0}
+.price-card h3{font-size:13px;margin:0 0 10px;color:#5f6368;font-weight:600}
+.price-line{display:flex;justify-content:space-between;gap:12px;padding:6px 0;font-size:14px}
+.price-line strong{font-weight:600}
+.route-meta{font-size:13px;color:#5f6368;margin:10px 0 4px}
+.engine-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.engine{border:1px solid #e0e3e7;border-radius:9px;padding:12px}
+.engine.best{border:2px solid #188038;padding:11px}
+.engine strong{display:block;font-size:13px;margin-bottom:7px}
+.engine .km{font-size:20px;font-weight:600;color:#202124}
+.engine small{font-size:11px;color:#5f6368}
+.google{display:block;text-align:center;text-decoration:none;background:#fff;border:1px solid #1a73e8;color:#1a73e8;border-radius:24px;padding:12px;margin-top:16px;font-size:14px;font-weight:600}
+.google:hover{background:#f4f8ff}
+.note{font-size:11px;line-height:1.5;color:#80868b;margin-top:14px}
+.pill{display:inline-block;background:#e8f0fe;color:#174ea6;padding:4px 8px;border-radius:12px;font-size:11px}
+@media(max-width:760px){main{margin:16px auto;padding:0 12px}.layout{grid-template-columns:1fr;gap:14px}.top{height:56px}.form-panel,.results{padding:17px}.engine-list{grid-template-columns:1fr 1fr}}
+</style>
+</head>
+<body>
+<header class="top"><div class="brand">TransPrix <span>· Simulateur test</span></div></header>
+<main>
+<div class="layout">
+<section class="panel form-panel">
+<h1>Itinéraire</h1>
+<p class="subtitle">Recherchez un départ et une arrivée parmi les lieux de la ville sélectionnée.</p>
+<div class="city-row">
+<label for="city">Zone géographique</label>
+<select id="city"><option value="douala">Douala</option><option value="yaounde">Yaoundé</option></select>
+</div>
+<div class="route-fields">
+<div class="route-icons"><span class="dot"></span><span class="connector"></span><span class="dot end"></span></div>
+<div>
+<div class="field-wrap">
+<input id="departure" type="text" placeholder="Lieu de départ" autocomplete="off">
+<button class="clear" type="button" data-clear="departure" aria-label="Effacer">×</button>
+<div class="suggestions" id="departureSuggestions"></div>
+</div>
+<div style="height:12px"></div>
+<div class="field-wrap">
+<input id="arrival" type="text" placeholder="Lieu d’arrivée" autocomplete="off">
+<button class="clear" type="button" data-clear="arrival" aria-label="Effacer">×</button>
+<div class="suggestions" id="arrivalSuggestions"></div>
+</div>
+</div>
+</div>
+<div class="swap-row"><button class="swap" id="swap" type="button">⇅ Inverser les lieux</button></div>
+<button class="primary" id="calculate" type="button" disabled>Calculer le prix</button>
+<div class="status" id="status">Chargement des limites géographiques et des lieux…</div>
+<p class="note">Les suggestions proviennent de la base de lieux TransPrix et sont filtrées par les polygones administratifs chargés pour la ville. Vous pouvez aussi coller un lien Google Maps dans un champ pour tenter de le résoudre.</p>
+</section>
+<section class="panel results" id="results">
+<h2>Résultat du trajet</h2>
+<div class="empty">Choisissez un départ et une arrivée pour calculer le prix et comparer les itinéraires.</div>
+</section>
+</div>
+</main>
+<script type="module">
+import {CITY_DEFS,loadCity,cityDef} from "https://cdn.jsdelivr.net/gh/shavez732/transprix-douala@main/app/js/data.js";
+import {calculate} from "https://cdn.jsdelivr.net/gh/shavez732/transprix-douala@main/app/js/engine.js";
+
+const $=id=>document.getElementById(id);
+const normalize=s=>String(s||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().trim();
+const state={city:"douala",places:[],inside:[],polygons:[],departure:null,arrival:null,ready:false};
+const configs={
+ douala:{bbox:"3.70,9.55,4.30,10.05",regex:/^Douala(?:\s|$)/i},
+ yaounde:{bbox:"3.65,11.30,4.15,11.75",regex:/^Yaound[ée](?:\s|$)/i}
+};
+function setStatus(message){$("status").textContent=message;}
+function pointInCity(place){
+ if(!window.turf||!state.polygons.length)return false;
+ const point=window.turf.point([Number(place.lon),Number(place.lat)]);
+ return state.polygons.some(poly=>{try{return window.turf.booleanPointInPolygon(point,poly);}catch{return false;}});
+}
+async function loadBoundary(city){
+ const cfg=configs[city],[south,west,north,east]=cfg.bbox.split(",");
+ const query=`[out:json][timeout:35];relation["boundary"="administrative"]["name"~"^${city==="douala"?"Douala":"Yaound[ée]"}( |$)",i](${south},${west},${north},${east});out body;>;out skel qt;`;
+ const endpoints=["https://overpass-api.de/api/interpreter","https://overpass.kumi.systems/api/interpreter","https://overpass.private.coffee/api/interpreter"];
+ let lastError;
+ for(const endpoint of endpoints){
+  try{
+   const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),42000);
+   const response=await fetch(endpoint,{method:"POST",body:query,signal:controller.signal,headers:{"Content-Type":"text/plain;charset=UTF-8"}});
+   clearTimeout(timer);
+   if(!response.ok)throw new Error("Overpass HTTP "+response.status);
+   const osm=await response.json();
+   const geo=window.osmtogeojson(osm);
+   const features=(geo.features||[]).filter(f=>{
+    const name=f.properties?.name||f.properties?.tags?.name||"";
+    return cfg.regex.test(name)&&["Polygon","MultiPolygon"].includes(f.geometry?.type);
+   });
+   if(!features.length)throw new Error("Aucun polygone administratif correspondant à "+city);
+   return features;
+  }catch(error){lastError=error;}
+ }
+ throw lastError||new Error("Limites géographiques indisponibles");
+}
+async function initializeCity(){
+ state.ready=false;state.departure=null;state.arrival=null;state.inside=[];state.polygons=[];
+ $("departure").value="";$("arrival").value="";hideSuggestions("departure");hideSuggestions("arrival");
+ $("calculate").disabled=true;
+ setStatus("Chargement des lieux TransPrix et des polygones de "+(cityDef(state.city).name)+"…");
+ $("results").innerHTML="<h2>Résultat du trajet</h2><div class='empty'>Chargement des données géographiques…</div>";
+ try{
+  const [cityData,polygons]=await Promise.all([loadCity(cityDef(state.city)),loadBoundary(state.city)]);
+  state.places=cityData.places;state.polygons=polygons;
+  state.inside=state.places.filter(pointInCity);
+  state.ready=true;
+  setStatus(state.inside.length.toLocaleString("fr-FR")+" lieux TransPrix à l’intérieur des polygones chargés · "+polygons.length+" polygone(s).");
+ }catch(error){
+  console.error(error);state.ready=false;
+  setStatus("Chargement impossible : "+(error.message||error)+". Les suggestions restent bloquées tant que les limites ne sont pas disponibles.");
+ }
+}
+function showSuggestions(which){
+ const input=$(which),box=$(which+"Suggestions"),query=normalize(input.value);
+ if(!state.ready||query.length<1){box.classList.remove("open");box.innerHTML="";return;}
+ const matches=state.inside.filter(p=>normalize(p.name).includes(query))
+  .sort((a,b)=>Number(normalize(b.name).startsWith(query))-Number(normalize(a.name).startsWith(query))||a.name.localeCompare(b.name,"fr"))
+  .slice(0,9);
+ box.innerHTML="";
+ if(!matches.length){
+  const empty=document.createElement("div");empty.className="suggestion";empty.textContent="Aucun lieu correspondant dans le polygone sélectionné.";box.append(empty);
+ }else matches.forEach(place=>{
+  const button=document.createElement("button");button.type="button";button.className="suggestion";
+  const pin=document.createElement("span");pin.className="pin";pin.textContent="📍";
+  const text=document.createElement("span"),strong=document.createElement("strong"),small=document.createElement("small");
+  strong.textContent=place.name;small.textContent=[place.category,place.subcategory].filter(Boolean).join(" · ")||cityDef(state.city).name;
+  text.append(strong,small);button.append(pin,text);
+  button.addEventListener("click",()=>selectPlace(which,place));box.append(button);
+ });
+ box.classList.add("open");
+}
+function hideSuggestions(which){$(which+"Suggestions").classList.remove("open");}
+function selectPlace(which,place){
+ if(!pointInCity(place)){setStatus("Ce lieu est hors du polygone sélectionné.");return;}
+ state[which]=place;$(which).value=place.name;hideSuggestions(which);
+ $("calculate").disabled=!(state.departure&&state.arrival);
+}
+function haversine(a,b){
+ const rad=x=>x*Math.PI/180,R=6371,dLat=rad(a.lat-b.lat),dLon=rad(a.lon-b.lon);
+ const x=Math.sin(dLat/2)**2+Math.cos(rad(a.lat))*Math.cos(rad(b.lat))*Math.sin(dLon/2)**2;
+ return 2*R*Math.asin(Math.sqrt(x));
+}
+async function resolveLink(which){
+ const raw=$(which).value.trim();if(!/^https?:\/\//i.test(raw))return false;
+ setStatus("Résolution du lien de lieu…");
+ try{
+  const response=await fetch("https://mapu.retiolus.net/unshortener?link="+encodeURIComponent(raw),{method:"GET",cache:"no-store",headers:{"Accept":"application/json","Cache-Control":"no-cache"}});
+  if(!response.ok)throw new Error("Le service de résolution a répondu HTTP "+response.status);
+  const data=await response.json();
+  if(!data||data.error)throw new Error(data?.error||"Lien non résolu.");
+  const lat=Number(data.lat),lon=Number(data.long),name=String(data.name||"").trim();
+  if(!name||!Number.isFinite(lat)||!Number.isFinite(lon))throw new Error("Le lien n’a pas fourni un nom et des coordonnées valides.");
+  const resolved={name,lat,lon};
+  if(!pointInCity(resolved))throw new Error("Le lieu résolu se trouve en dehors du polygone de "+cityDef(state.city).name+".");
+  let match=state.inside.find(p=>normalize(p.name)===normalize(name)&&haversine(p,resolved)<=0.25);
+  if(!match){
+   const nearest=state.inside.map(p=>({p,d:haversine(p,resolved)})).sort((a,b)=>a.d-b.d)[0];
+   if(nearest&&nearest.d<=0.25)match=nearest.p;
+  }
+  if(!match)throw new Error("Le lieu est dans la zone, mais il n’existe pas dans la base de lieux TransPrix. Choisissez une suggestion de la base.");
+  selectPlace(which,match);
+  setStatus("Lien résolu : "+name+" · coordonnées vérifiées dans le polygone.");
+  return true;
+ }catch(error){setStatus(error.message||"Impossible de résoudre ce lien.");return false;}
+}
+function setupField(which){
+ const input=$(which);let timer;
+ input.addEventListener("input",()=>{
+  state[which]=null;$("calculate").disabled=true;
+  clearTimeout(timer);
+  if(/^https?:\/\//i.test(input.value.trim()))timer=setTimeout(()=>resolveLink(which),650);
+  else showSuggestions(which);
+ });
+ input.addEventListener("focus",()=>showSuggestions(which));
+ input.addEventListener("keydown",async event=>{
+  if(event.key==="Escape"){hideSuggestions(which);return;}
+  if(event.key==="Enter"){
+   event.preventDefault();
+   if(/^https?:\/\//i.test(input.value.trim()))await resolveLink(which);
+   else{
+    const first=$(which+"Suggestions").querySelector("button.suggestion");
+    if(first)first.click();
+   }
+  }
+ });
+ input.addEventListener("blur",()=>setTimeout(()=>hideSuggestions(which),180));
+}
+setupField("departure");setupField("arrival");
+document.querySelectorAll("[data-clear]").forEach(button=>button.addEventListener("click",()=>{
+ const which=button.dataset.clear;$(which).value="";state[which]=null;$("calculate").disabled=true;$(which).focus();
+}));
+$("city").addEventListener("change",()=>{state.city=$("city").value;initializeCity();});
+$("swap").addEventListener("click",()=>{
+ const d=state.departure,a=state.arrival;state.departure=a;state.arrival=d;
+ $("departure").value=a?.name||"";$("arrival").value=d?.name||"";
+ $("calculate").disabled=!(state.departure&&state.arrival);
+});
+function fcfa(value){return Number(value).toLocaleString("fr-FR")+" FCFA";}
+function routeCard(route,best){
+ const div=document.createElement("div");div.className="engine"+(best?" best":"");
+ const name=document.createElement("strong");name.textContent=route.moteur+(best?" · trajet le plus court":"");
+ const km=document.createElement("div");km.className="km";km.textContent=route.km+" km";
+ const details=document.createElement("small");details.textContent=Math.round(Number(route.dureeSecondes||0)/60)+" min";
+ div.append(name,km,details);
+ return div;
+}
+function renderResult(result,d,a){
+ const root=$("results");root.innerHTML="<h2>Résultat du trajet</h2>";
+ const best=[result.osrm,result.valhalla].filter(r=>r&&Number(r.km)>0).sort((x,y)=>Number(x.km)-Number(y.km))[0]||null;
+ const meta=document.createElement("div");meta.className="route-meta";meta.textContent=d.name+"  →  "+a.name;root.append(meta);
+ if(result.off){
+  const card=document.createElement("div");card.className="price-card";
+  const title=document.createElement("h3");title.textContent="Tarif officiel TransPrix";card.append(title);
+  if(!result.bonanjo&&result.off.moto){const line=document.createElement("div");line.className="price-line";line.innerHTML="<span>🏍 Moto</span>";const price=document.createElement("strong");price.textContent=fcfa(result.off.moto);line.append(price);card.append(line);}
+  root.append(card);
+ }
+ const estimates=[result.osrm,result.valhalla].filter(Boolean);
+ if(estimates.length){
+  const card=document.createElement("div");card.className="price-card";
+  const title=document.createElement("h3");title.textContent="Estimations selon les moteurs routiers";card.append(title);
+  const grid=document.createElement("div");grid.className="engine-list";
+  estimates.forEach(route=>grid.append(routeCard(route,route===best)));card.append(grid);
+  if(best){
+   if(!result.bonanjo){const moto=document.createElement("div");moto.className="price-line";moto.innerHTML="<span>🏍 Estimation moto · "+best.moteur+"</span>";
+   const price=document.createElement("strong");price.textContent=fcfa(best.moto);moto.append(price);card.append(moto);}
+  }
+  root.append(card);
+ }
+ if(!result.off&&!estimates.length){
+  const empty=document.createElement("div");empty.className="empty";empty.textContent="Aucun tarif ni itinéraire n’a pu être obtenu. Réessayez.";root.append(empty);
+ }
+ const google=new URL("https://www.google.com/maps/dir/");
+ google.searchParams.set("api","1");google.searchParams.set("origin",d.lat+","+d.lon);
+ google.searchParams.set("destination",a.lat+","+a.lon);google.searchParams.set("travelmode","driving");
+ const link=document.createElement("a");link.className="google";link.href=google.href;link.target="_blank";link.rel="noopener noreferrer";link.textContent="Voir le trajet dans Google Maps ↗";root.append(link);
+ const note=document.createElement("p");note.className="note";note.textContent="Le trajet Google Maps est ouvert avec les coordonnées des deux lieux sélectionnés. Le simulateur utilise le moteur de calcul et les règles tarifaires du dépôt TransPrix.";root.append(note);
+}
+$("calculate").addEventListener("click",async()=>{
+ const d=state.departure,a=state.arrival;
+ if(!d||!a){setStatus("Sélectionnez les deux lieux dans les suggestions.");return;}
+ if(!pointInCity(d)||!pointInCity(a)){setStatus("Calcul bloqué : un des lieux est hors du polygone sélectionné.");return;}
+ $("calculate").disabled=true;$("calculate").textContent="Calcul en cours…";
+ setStatus("Calcul des tarifs et comparaison OSRM / Valhalla…");
+ try{
+  const result=await calculate(state.city,d.name,a.name);
+  if(!result.off&&!result.osrm&&!result.valhalla)throw new Error("Aucun moteur n’a retourné de résultat.");
+  renderResult(result,d,a);
+  const best=[result.osrm,result.valhalla].filter(Boolean).sort((x,y)=>Number(x.km)-Number(y.km))[0];
+  setStatus(best?"Calcul terminé · trajet routier le plus court : "+best.moteur+" · "+best.km+" km.":"Calcul terminé · tarif officiel disponible.");
+ }catch(error){console.error(error);setStatus("Calcul impossible : "+(error.message||error));}
+ finally{$("calculate").disabled=!(state.departure&&state.arrival);$("calculate").textContent="Calculer le prix";}
+});
+initializeCity();
+</script>
+</body>
+</html>
